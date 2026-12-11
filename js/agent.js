@@ -239,6 +239,10 @@ function createAgent({ videos, memory, goal = 'taste', rng = Math.random, now = 
     },
     get goal() { return currentGoal; },
     get mode() { return mode; },
+    // 최근 반응 평균 (전략을 정할 때 보는 값, 아직 5개가 안 되면 null)
+    get recentAverage() {
+      return recent.length >= AGENT_RECENT ? recent.slice(-AGENT_RECENT).reduce((a, b) => a + b, 0) / AGENT_RECENT : null;
+    },
     get log() { return log; },
     memory: mem,
   };

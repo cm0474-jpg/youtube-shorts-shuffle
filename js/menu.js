@@ -1,6 +1,6 @@
 'use strict';
 
-// 오른쪽 위 ⋮ 메뉴: 설명, 자막, 화질 (유튜브 숏츠 앱의 더보기 메뉴와 같은 구성)
+// 오른쪽 위 ⋮ 메뉴: 설명, 재생 순서, 왜 이 영상?, 자막, 화질 (유튜브 숏츠 앱의 더보기 메뉴에 에이전트 항목을 더한 구성)
 // 멈춘 화면의 공유 버튼(링크 복사)과 Shorts 로고(유튜브 앱으로 열기)
 
 // ===== DOM =====
@@ -274,3 +274,48 @@ function showModeHint(text) {
   modeHintTimer = setTimeout(() => modeHint.classList.remove('show'), 2600);
 }
 
+
+// ===== 왜 이 영상? (에이전트가 고른 이유, 이번 세션 요약) =====
+const MODE_LABELS = { explore: '새로운 시도', normal: '기본', focus: '취향 집중' };
+const whySheet = document.getElementById('whySheet');
+
+document.getElementById('menuWhy').addEventListener('click', () => {
+  renderWhy();
+  openSheet(whySheet);
+});
+
+function reasonLines(id) {
+  if (isAgentOrder(playOrder)) {
+    return agent?.decisionFor(id)?.reason || ['이 영상은 에이전트가 고르기 전에 나온 영상이에요.'];
+  }
+  if (playOrder === 'trending') {
+    const rank = trendingOrder(videoIds).indexOf(id) + 1;
+    const score = trendingScore(id);
+    return [`급상승순 ${rank}위예요${score > 0 ? ` (하루 평균 조회수 약 ${formatCount(Math.round(score))}회)` : ''}.`];
+  }
+  return ['랜덤으로 골랐어요.', '에이전트가 고르게 하려면 ⋮ → 재생 순서에서 취향 맞추기, 안 본 영상 먼저, 짧은 영상 위주 중 하나를 고르세요.'];
+}
+
+function renderWhy() {
+  const id = queue[pos];
+  document.getElementById('whyOrder').textContent = `재생 순서: ${ORDER_LABELS[playOrder]}`;
+  const list = document.getElementById('whyReasons');
+  list.replaceChildren(...reasonLines(id).map((line) => Object.assign(document.createElement('li'), { textContent: line })));
+
+  const now = sessionStats[playOrder] || { watched: 0, skips: 0 };
+  document.getElementById('whyWatched').textContent = `${now.watched}개`;
+  document.getElementById('whySkipRate').textContent = now.watched ? `${Math.round((now.skips / now.watched) * 100)}%` : '-';
+  const usingAgent = isAgentOrder(playOrder) && agent;
+  document.getElementById('whyMode').textContent = usingAgent ? MODE_LABELS[agent.mode] : '-';
+
+  // 재생 순서별 비교 (랜덤과 에이전트를 같은 세션에서 비교해 볼 수 있다)
+  const compare = Object.entries(sessionStats)
+    .filter(([, s]) => s.watched)
+    .map(([order, s]) => `${ORDER_LABELS[order]}: ${s.watched}개 중 ${s.skips}개 건너뜀 (${Math.round((s.skips / s.watched) * 100)}%)`);
+  if (usingAgent && agent.recentAverage != null) {
+    compare.push(`최근 5개 반응 평균 ${agent.recentAverage.toFixed(2)} (0.3 미만이면 새로운 시도, 0.7 초과면 취향 집중)`);
+  }
+  document.getElementById('whyCompare').replaceChildren(
+    ...compare.map((line) => Object.assign(document.createElement('li'), { textContent: line })),
+  );
+}

@@ -122,6 +122,12 @@
           </button>
         </li>
         <li>
+          <button class="menu-item" id="menuWhy" type="button">
+            <span class="menu-icon" data-icon="info"></span>
+            <span>왜 이 영상?</span>
+          </button>
+        </li>
+        <li>
           <button class="menu-item" id="menuCaptions" type="button">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 14H5V6h14zM7 15h3a1 1 0 0 0 1-1v-1H9.5v.5h-2v-3h2v.5H11v-1a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1zm7 0h3a1 1 0 0 0 1-1v-1h-1.5v.5h-2v-3h2v.5H18v-1a1 1 0 0 0-1-1h-3a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1z"/></svg>
             <span>자막</span>
@@ -159,6 +165,27 @@
           </dl>
           <p class="desc-text" id="descText"></p>
         </div>
+      </div>
+    </section>
+
+    <!-- 에이전트가 이 영상을 고른 이유와 이번 세션 요약 (ROADMAP #20, 떠 있는 문구 대신 창 안에 둔다) -->
+    <section class="sheet" id="whySheet" aria-hidden="true" aria-labelledby="whyHeading">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <header class="sheet-header">
+        <h2 id="whyHeading">왜 이 영상?</h2>
+        <button class="sheet-close" type="button" data-close aria-label="닫기" data-icon="close"></button>
+      </header>
+      <div class="sheet-body">
+        <p class="why-order" id="whyOrder"></p>
+        <ul class="why-reasons" id="whyReasons"></ul>
+        <h3 class="why-subhead">이번 세션</h3>
+        <dl class="desc-stats">
+          <div><dt id="whyWatched"></dt><dd>본 영상</dd></div>
+          <div><dt id="whySkipRate"></dt><dd>건너뛰기</dd></div>
+          <div><dt id="whyMode"></dt><dd>지금 전략</dd></div>
+        </dl>
+        <ul class="why-compare" id="whyCompare"></ul>
+        <p class="why-note">건너뛰기: 3초 안에 넘겼거나 25% 미만 보고 넘긴 영상. 넘긴 영상만 셉니다. 시청 기록은 이 기기 안에만 있고, 로그인했을 때만 저장되며 로그아웃하면 지워집니다.</p>
       </div>
     </section>
 

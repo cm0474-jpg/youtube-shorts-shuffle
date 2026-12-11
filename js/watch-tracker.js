@@ -15,7 +15,7 @@ function startWatch(id) {
 setInterval(() => {
   if (!watching || !player?.getCurrentTime) return;
   // 영상을 바꾼 직후에는 플레이어가 잠깐 이전 영상의 시간을 알려 주므로, 지금 영상인지 확인하고 잰다
-  if (player.getVideoData?.().video_id !== watching.id) return;
+  if (player.getVideoData?.()?.video_id !== watching.id) return;
   watching.watched = Math.max(watching.watched, player.getCurrentTime() || 0);
   watching.duration = player.getDuration() || watching.duration;
 }, 250);

@@ -843,6 +843,37 @@ button.action:active .action-icon {
   font-size: 12px;
 }
 
+.why-order {
+  margin: 4px 0 8px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.why-reasons,
+.why-compare {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.why-subhead {
+  margin: 22px 0 0;
+  font-size: 15px;
+}
+
+.why-compare {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.why-note {
+  margin: 14px 0 4px;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .desc-text {
   font-size: 14px;
   line-height: 1.5;
