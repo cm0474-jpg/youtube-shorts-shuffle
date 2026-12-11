@@ -153,13 +153,16 @@ function parseSource(text) {
 // onProgress(지금까지 불러온 개수): 영상이 많으면 몇 초 걸리므로 진행 상황을 알린다
 // 영상을 올린 날짜 (급상승순 계산용). 목록을 불러올 때 함께 오므로 추가 사용량이 없다
 const publishedAtCache = new Map(); // videoId -> ISO 날짜
+// 영상을 올린 채널 (에이전트가 채널별 반응을 기억하는 데 쓴다)
+const videoChannelCache = new Map(); // videoId -> { id, title }
 
-async function fetchPlaylistVideoIds(playlistId, onProgress) {
+// owner: 채널에서 불러올 때는 채널을 이미 알므로 넘겨받는다. 그냥 재생목록이면 목록 요청에 채널 정보를 함께 받는다 (추가 사용량 없음)
+async function fetchPlaylistVideoIds(playlistId, onProgress, owner) {
   const ids = [];
   let pageToken;
   do {
     const data = await ytGet('playlistItems', {
-      part: 'contentDetails,status',
+      part: owner ? 'contentDetails,status' : 'contentDetails,status,snippet',
       playlistId,
       maxResults: 50,
       pageToken,
@@ -168,10 +171,14 @@ async function fetchPlaylistVideoIds(playlistId, onProgress) {
       // 비공개(private)나 삭제된 영상(privacyStatusUnspecified)은 재생할 수 없으므로 뺀다
       const privacy = item.status?.privacyStatus;
       if (privacy === 'private' || privacy === 'privacyStatusUnspecified') continue;
-      ids.push(item.contentDetails.videoId);
+      const videoId = item.contentDetails.videoId;
+      ids.push(videoId);
       if (item.contentDetails.videoPublishedAt) {
-        publishedAtCache.set(item.contentDetails.videoId, item.contentDetails.videoPublishedAt);
+        publishedAtCache.set(videoId, item.contentDetails.videoPublishedAt);
       }
+      const channel = owner || (item.snippet?.videoOwnerChannelId
+        && { id: item.snippet.videoOwnerChannelId, title: item.snippet.videoOwnerChannelTitle || '' });
+      if (channel) videoChannelCache.set(videoId, channel);
     }
     pageToken = data.nextPageToken;
     onProgress?.(ids.length);
@@ -201,7 +208,7 @@ async function fetchChannelVideoIds(source, onProgress) {
   const noShorts = () => Object.assign(new Error('channel has no shorts'), { reason: 'noShorts' });
   let shorts;
   try {
-    shorts = await fetchPlaylistVideoIds(`UUSH${uploads.slice(2)}`, onProgress);
+    shorts = await fetchPlaylistVideoIds(`UUSH${uploads.slice(2)}`, onProgress, { id: channel.id, title: name });
   } catch (err) {
     // 네트워크 오류, 사용량 초과 같은 다른 오류는 "숏츠 없음"으로 바꾸지 않고 그대로 알린다
     throw err.reason === 'playlistNotFound' ? noShorts() : err;
@@ -244,20 +251,28 @@ async function searchChannels(query) {
   }));
 }
 
-// ===== 좋아요 수 / 댓글 수 =====
-const statsCache = new Map(); // videoId -> { viewCount, likeCount, commentCount } (값이 숨겨진 영상은 null)
+// ===== 좋아요 수 / 댓글 수 / 영상 길이 =====
+// 값이 숨겨진 영상은 null. 영상 길이(초)는 에이전트가 쓴다 — 같은 요청에 받으므로 사용량은 그대로 50개당 1 unit
+const statsCache = new Map(); // videoId -> { viewCount, likeCount, commentCount, duration }
+
+// PT1M5S → 65
+function parseDuration(iso) {
+  const m = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(iso || '');
+  return m ? (Number(m[1] || 0) * 3600) + (Number(m[2] || 0) * 60) + Number(m[3] || 0) : null;
+}
 
 async function fetchStats(ids) {
   const missing = ids.filter((id) => !statsCache.has(id));
   for (let i = 0; i < missing.length; i += 50) {
     const chunk = missing.slice(i, i + 50);
-    const data = await ytGet('videos', { part: 'statistics', id: chunk.join(','), maxResults: 50 });
+    const data = await ytGet('videos', { part: 'statistics,contentDetails', id: chunk.join(','), maxResults: 50 });
     for (const item of data.items || []) {
       const s = item.statistics || {};
       statsCache.set(item.id, {
         viewCount: s.viewCount !== undefined ? Number(s.viewCount) : null,
         likeCount: s.likeCount !== undefined ? Number(s.likeCount) : null,
         commentCount: s.commentCount !== undefined ? Number(s.commentCount) : null,
+        duration: parseDuration(item.contentDetails?.duration),
       });
     }
   }
