@@ -9,7 +9,14 @@ let watching = null; // { id, watched, duration, liked, disliked, comments }
 const sessionStats = {}; // 재생 순서별 이번 세션 기록: { watched, skips } (세션 요약, 랜덤과 비교용)
 
 function startWatch(id) {
-  watching = { id, watched: 0, duration: 0, liked: false, disliked: false, comments: false };
+  // 재생이 시작되기 전에 넘겨도 길이를 알도록 받아 둔 정보로 먼저 채운다
+  const duration = statsCache.get(id)?.duration || 0;
+  watching = { id, watched: 0, duration, liked: false, disliked: false, comments: false, failed: false };
+}
+
+// 재생할 수 없는 영상 (app.js 의 onPlayerError) — 사용자의 반응이 아니므로 관찰하지 않는다
+function markFailed() {
+  if (watching) watching.failed = true;
 }
 
 setInterval(() => {
@@ -41,7 +48,8 @@ function markComments() {
 function finishWatch() {
   const w = watching;
   watching = null;
-  if (!w || (!w.watched && !w.duration)) return; // 재생이 시작되기도 전에 넘긴 경우
+  // 재생이 시작되기도 전에 넘긴 것도 "보고 싶지 않다"는 반응으로 센다 (0점, 건너뛰기)
+  if (!w || w.failed) return;
   const stats = sessionStats[playOrder] || (sessionStats[playOrder] = { watched: 0, skips: 0 });
   stats.watched += 1;
   if (isSkip(w)) stats.skips += 1;

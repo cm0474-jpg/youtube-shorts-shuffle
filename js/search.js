@@ -284,8 +284,22 @@ function channelResultItem(ch) {
 
   btn.append(avatar, info);
   btn.addEventListener('click', () => loadSource({ type: 'channel', id: ch.id }));
-  li.append(btn);
+
+  // 이미 재생 중인 목록이 있으면 ＋ 로 섞기에 더할 수 있다 (panels.js 의 여러 채널 섞기)
+  const add = document.createElement('button');
+  add.type = 'button';
+  add.className = 'channel-add';
+  add.setAttribute('aria-label', `${ch.title} 섞기에 추가`);
+  add.innerHTML = icon('add');
+  add.hidden = !mixSources.length;
+  add.addEventListener('click', () => loadSource({ type: 'channel', id: ch.id }, { add: true }));
+  li.append(btn, add);
   return li;
+}
+
+// 처음 채널을 고른 뒤에는 검색 결과에 ＋ 를 보여 준다
+function renderMixButtons() {
+  channelResults.querySelectorAll('.channel-add').forEach((b) => { b.hidden = !mixSources.length; });
 }
 
 // 로그아웃하면 화면에 남아 있는 검색어, 추천, 검색 결과도 지운다 (다음 사람에게 보이지 않게)

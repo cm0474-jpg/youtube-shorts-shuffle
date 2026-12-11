@@ -202,6 +202,7 @@ function onPlayerStateChange(e) {
 }
 
 function onPlayerError() {
+  markFailed();
   errorStreak++;
   if (errorStreak >= videoIds.length) {
     // 목록 전체가 재생되지 않으면 시작 화면으로 돌아가서 다른 링크를 넣게 한다

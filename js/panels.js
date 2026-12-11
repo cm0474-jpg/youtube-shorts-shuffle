@@ -394,9 +394,28 @@ function hideStartScreen() {
 
 let loadingSource = false;
 
+// ===== 여러 채널 섞기 (ROADMAP #21) =====
+// 검색 결과의 ＋ 로 지금 목록에 채널을 더해 하나의 목록으로 섞는다. 채널을 그냥 누르면 지금처럼 그 채널로 바꾼다.
+const MAX_MIX = 5;
+let mixSources = []; // [{ key, name, ids }]
+
+function mixedIds() {
+  return [...new Set(mixSources.flatMap((m) => m.ids))];
+}
+
 // source: parseSource() 결과 또는 검색 결과에서 고른 채널 ({ type: 'channel', id })
-async function loadSource(source) {
+// add: true 면 지금 섞고 있는 목록에 더한다
+async function loadSource(source, { add = false } = {}) {
   if (loadingSource) return;
+  if (add && mixSources.length >= MAX_MIX) {
+    setStatus(sourceStatus, `채널은 ${MAX_MIX}개까지 섞을 수 있어요`);
+    return;
+  }
+  // 검색 결과의 채널은 ID 를 알고 있으므로 목록을 받기 전에 중복을 거른다 (사용량 절약)
+  if (add && mixSources.some((m) => m.key === source.id)) {
+    setStatus(sourceStatus, '이미 섞고 있는 채널이에요');
+    return;
+  }
   loadingSource = true;
   sourceSubmit.disabled = true;
   setStatus(sourceStatus, '불러오는 중...');
@@ -405,16 +424,14 @@ async function loadSource(source) {
       setStatus(sourceStatus, `불러오는 중... (${count}개)`);
     });
     if (!ids.length) throw Object.assign(new Error('no videos'), { reason: 'empty' });
-    // 급상승순·에이전트는 조회수와 길이가 필요해서 먼저 받는다. 랜덤이면 재생부터 하고 뒤에서 받는다 (영상이 많으면 몇 초 걸림)
-    if (playOrder === 'trending' || isAgentOrder(playOrder)) {
-      setStatus(sourceStatus, playOrder === 'trending' ? '급상승 순위를 계산하는 중...' : '영상 정보를 받는 중...');
-      await fetchStats(ids).catch(() => {});
+    const channel = source.type === 'playlist' ? null : videoChannelCache.get(ids[0]);
+    const entry = { key: channel?.id || source.id, name: channel?.title || label, ids };
+    if (add && mixSources.some((m) => m.key === entry.key)) {
+      setStatus(sourceStatus, '이미 섞고 있는 채널이에요');
+      return;
     }
-    startScreen.hidden = true;
-    setVideos(ids);
-    fetchStats(ids).catch(() => {});
-    updateSourceCurrent(label, ids.length);
-    setStatus(sourceStatus, '');
+    mixSources = add ? mixSources.concat(entry) : [entry];
+    await playMix();
   } catch (err) {
     setStatus(sourceStatus, apiErrorMessage(err));
   } finally {
@@ -423,8 +440,44 @@ async function loadSource(source) {
   }
 }
 
-function updateSourceCurrent(label, count) {
-  sourceCurrent.textContent = `지금 재생 중: ${label} (${count}개)`;
+async function playMix() {
+  const ids = mixedIds();
+  // 급상승순·에이전트는 조회수와 길이가 필요해서 먼저 받는다. 랜덤이면 재생부터 하고 뒤에서 받는다 (영상이 많으면 몇 초 걸림)
+  if (playOrder === 'trending' || isAgentOrder(playOrder)) {
+    setStatus(sourceStatus, playOrder === 'trending' ? '급상승 순위를 계산하는 중...' : '영상 정보를 받는 중...');
+    await fetchStats(ids).catch(() => {});
+  }
+  startScreen.hidden = true;
+  setVideos(ids);
+  fetchStats(ids).catch(() => {});
+  renderMix();
+  setStatus(sourceStatus, '');
+  renderMixButtons();
+}
+
+// 시작 화면의 "지금 섞는 중" 목록. 채널이 둘 이상이면 ✕ 로 뺄 수 있다
+function renderMix() {
+  const title = document.createElement('span');
+  title.textContent = mixSources.length > 1 ? `${mixSources.length}개 채널 섞는 중 (${mixedIds().length}개)` : '지금 재생 중';
+  const items = mixSources.map((m) => {
+    const chip = document.createElement('span');
+    chip.className = 'mix-chip';
+    chip.append(`${m.name} (${m.ids.length}개)`);
+    if (mixSources.length > 1) {
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'mix-remove';
+      remove.setAttribute('aria-label', `${m.name} 빼기`);
+      remove.innerHTML = icon('close');
+      remove.addEventListener('click', () => {
+        mixSources = mixSources.filter((x) => x !== m);
+        playMix();
+      });
+      chip.append(remove);
+    }
+    return chip;
+  });
+  sourceCurrent.replaceChildren(title, ...items);
 }
 
 // ===== 처음 열었을 때 =====
