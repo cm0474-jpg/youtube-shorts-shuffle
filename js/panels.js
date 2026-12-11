@@ -136,6 +136,7 @@ commentChips.forEach((chip) => chip.addEventListener('click', () => {
 }));
 
 function openComments() {
+  markComments(); // watch-tracker.js: 댓글을 연 것도 관찰한다
   openSheet(commentsSheet);
   commentChips.forEach((chip) => {
     const selected = chip.dataset.order === commentsOrder;
@@ -404,9 +405,9 @@ async function loadSource(source) {
       setStatus(sourceStatus, `불러오는 중... (${count}개)`);
     });
     if (!ids.length) throw Object.assign(new Error('no videos'), { reason: 'empty' });
-    // 급상승순이면 순위에 조회수가 필요해서 먼저 받는다. 랜덤이면 재생부터 하고 뒤에서 받는다 (영상이 많으면 몇 초 걸림)
-    if (playOrder === 'trending') {
-      setStatus(sourceStatus, '급상승 순위를 계산하는 중...');
+    // 급상승순·에이전트는 조회수와 길이가 필요해서 먼저 받는다. 랜덤이면 재생부터 하고 뒤에서 받는다 (영상이 많으면 몇 초 걸림)
+    if (playOrder === 'trending' || isAgentOrder(playOrder)) {
+      setStatus(sourceStatus, playOrder === 'trending' ? '급상승 순위를 계산하는 중...' : '영상 정보를 받는 중...');
       await fetchStats(ids).catch(() => {});
     }
     startScreen.hidden = true;

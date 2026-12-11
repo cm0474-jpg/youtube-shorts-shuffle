@@ -110,6 +110,7 @@ function rate(target) {
   const before = ratingCache.get(videoId) || 'none';
   const after = before === target ? 'none' : target;
   applyRating(videoId, before, after);
+  markRating(videoId, after); // watch-tracker.js: 에이전트가 반응으로 본다
   // rateVideo 는 로그인이 필요하면 로그인 창을 띄운다 — 버튼을 누른 순간에 불러야 브라우저가 막지 않는다
   rateVideo(videoId, after).catch(() => applyRating(videoId, after, before));
 }

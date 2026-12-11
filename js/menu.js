@@ -231,8 +231,14 @@ ytLogoHit.addEventListener('click', () => {
   }
 });
 
-// ===== 재생 순서 (랜덤 / 급상승순) =====
-const ORDER_LABELS = { random: '랜덤', trending: '급상승순' };
+// ===== 재생 순서 (랜덤 / 급상승순 / 에이전트 목표 3가지) =====
+const ORDER_LABELS = {
+  random: '랜덤',
+  trending: '급상승순',
+  'agent-taste': '취향 맞추기',
+  'agent-unseen': '안 본 영상 먼저',
+  'agent-short': '짧은 영상 위주',
+};
 const ORDER_HINTS = { trending: '급상승순 · 하루 평균 조회수가 높은 순서로 재생해요' };
 const orderSheet = document.getElementById('orderSheet');
 const menuOrderValue = document.getElementById('menuOrderValue');

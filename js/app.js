@@ -11,8 +11,8 @@ const SLIDE_MS = 250;        // style.css 의 --slide-duration 과 맞춘다
 
 // ===== 상태 =====
 let videoIds = [];       // 재생 대상 (시작 화면에서 불러온 채널/재생목록의 영상)
-let playOrder = 'random'; // 'random' | 'trending' (급상승순, ⋮ → 재생 순서)
-let queue = [];          // 재생 순서 (섞은 묶음을 계속 이어 붙인다)
+let playOrder = 'random'; // 'random' | 'trending' (급상승순) | 'agent-taste' | 'agent-unseen' | 'agent-short' (에이전트, ⋮ → 재생 순서)
+let queue = [];          // 재생 순서 (랜덤·급상승순은 섞은 묶음을 이어 붙이고, 에이전트는 한 개씩 골라 붙인다)
 let pos = 0;             // queue 에서 현재 재생 중인 위치
 let player = null;       // 첫 목록을 불러온 뒤에 만든다
 let ytReady = false;     // YouTube IFrame API 스크립트 로드 완료 여부
@@ -60,7 +60,62 @@ function trendingOrder(ids) {
   return ids.slice().sort((a, b) => trendingScore(b) - trendingScore(a));
 }
 
+// ===== 시청 세션 에이전트 (agent.js) =====
+// 에이전트의 기억(유형별 반응, 본 영상)은 다른 기록처럼 로그인 중에만 저장하고 로그아웃하면 지운다 (user-data.js)
+let agent = null;
+let agentVideoIds = null; // 에이전트를 만들 때의 목록 (목록이 바뀌면 새로 만든다)
+let agentMemory = loadAgentMemory();
+
+function isAgentOrder(order) {
+  return order.startsWith('agent-');
+}
+
+function loadAgentMemory() {
+  return userDataGet('agent', { stats: {}, seen: [] });
+}
+
+function saveAgentMemory() {
+  userDataSet('agent', agentMemory);
+}
+
+function ensureAgent() {
+  const goal = playOrder.slice('agent-'.length);
+  if (agent && agentVideoIds === videoIds) {
+    agent.setGoal(goal);
+    return agent;
+  }
+  const videos = videoIds.map((id) => {
+    const stats = statsCache.get(id);
+    const channel = videoChannelCache.get(id);
+    return {
+      id,
+      channelId: channel?.id,
+      channelTitle: channel?.title,
+      duration: stats?.duration,
+      publishedAt: publishedAtCache.get(id),
+      viewCount: stats?.viewCount,
+    };
+  });
+  agent = createAgent({ videos, memory: agentMemory, goal });
+  agentVideoIds = videoIds;
+  return agent;
+}
+
+// 로그아웃하면 user-data.js 가 저장소를 지우므로, 메모리에 들고 있던 기억도 버린다
+onAuthChange((user) => {
+  if (user) return;
+  agentMemory = loadAgentMemory();
+  agent = null;
+});
+
 function extendQueue() {
+  if (isAgentOrder(playOrder)) {
+    const id = ensureAgent().pick();
+    if (id) {
+      queue.push(id);
+      return;
+    }
+  }
   // 랜덤은 매번 새로 섞고, 급상승순은 끝까지 보면 다시 1위부터 이어 붙인다
   const batch = playOrder === 'trending' ? trendingOrder(videoIds) : shuffle(videoIds);
   if (batch.length > 1 && batch[0] === queue[queue.length - 1]) {
@@ -77,6 +132,7 @@ function resetQueue() {
 
 // 재생 대상을 새 목록으로 바꾸고 섞어서 처음부터 재생한다
 function setVideos(ids) {
+  finishWatch();
   videoIds = ids.slice();
   errorStreak = 0;
   resetQueue();
@@ -94,6 +150,7 @@ window.onYouTubeIframeAPIReady = function () {
 
 function createPlayer() {
   if (!ytReady) return;
+  startWatch(queue[pos]);
   player = new YT.Player('player', {
     width: '100%',
     height: '100%',
@@ -134,6 +191,7 @@ function onPlayerStateChange(e) {
     reapplyCaptionsOnNextPlay(); // 시간 이동 뒤 플레이어가 자막을 다시 켜는 것을 막는다 (menu.js)
   } else if (e.data === YT.PlayerState.ENDED) {
     // 댓글 창이나 시작 화면을 보는 중에는 다음 영상으로 넘기지 않고 처음부터 반복한다
+    markWatchedToEnd();
     if (isOverlayOpen()) {
       player.seekTo(0);
       player.playVideo();
@@ -157,6 +215,7 @@ function onPlayerError() {
 
 function loadCurrent() {
   setProgress(0);
+  startWatch(queue[pos]);
   player.loadVideoById(queue[pos]);
   if (muted) player.mute();
   else player.unMute();
@@ -171,8 +230,14 @@ function go(dir) {
     snapBack(); // 첫 영상에서 아래로 밀면 제자리로 튕겨 돌아온다
     return;
   }
+  finishWatch(); // 떠나는 영상의 반응을 에이전트에 넘기고 나서 다음 영상을 고른다
   pos += dir;
   if (pos >= queue.length) extendQueue();
+  // 이전 영상으로 돌아가 다시 보는 것도 관찰한다
+  if (dir < 0 && agent && isAgentOrder(playOrder)) {
+    agent.rewatch(queue[pos]);
+    saveAgentMemory();
+  }
   // 터치 이벤트 안에서 바로 불러와야 모바일 브라우저가 재생을 허용한다
   loadCurrent();
   slide(dir);
@@ -436,9 +501,11 @@ touchLayer.addEventListener('wheel', (e) => {
 soundBtn.addEventListener('click', toggleSound);
 
 // ⋮ → 재생 순서에서 고른다 (menu.js). 순위 계산에 조회수가 필요하므로 아직 못 받은 영상이 있으면 받고 나서 정렬한다
+// 에이전트도 영상 길이·조회수로 유형을 나누므로 먼저 받는다 (이미 받은 영상은 다시 받지 않는다)
 async function setPlayOrder(order) {
+  finishWatch(); // 순서를 바꾸기 전 영상의 반응은 그 전 순서의 기록으로 남긴다
   playOrder = order;
-  if (order === 'trending') await fetchStats(videoIds).catch(() => {});
+  if (order === 'trending' || isAgentOrder(order)) await fetchStats(videoIds).catch(() => {});
   if (!player) return;
   resetQueue();
   loadCurrent();
@@ -447,7 +514,8 @@ async function setPlayOrder(order) {
 
 shuffleBtn.addEventListener('click', () => {
   if (!player || animating) return;
-  playOrder = 'random'; // 셔플을 누르면 급상승순에서도 다시 랜덤으로 돌아온다
+  finishWatch();
+  playOrder = 'random'; // 셔플을 누르면 급상승순·에이전트에서도 다시 랜덤으로 돌아온다
   resetQueue();
   loadCurrent();
   slide(1);
