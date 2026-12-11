@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>에이전트 시뮬레이션 - Shorts Shuffle</title>
+  <style>
+    body { margin: 0; padding: 16px; background: #0f0f0f; color: #f1f1f1; font: 15px/1.6 system-ui, -apple-system, "Noto Sans KR", sans-serif; }
+    main { max-width: 860px; margin: 0 auto; }
+    h1 { font-size: 22px; margin: 8px 0 4px; }
+    h2 { font-size: 17px; margin: 28px 0 8px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.12); }
+    p, li { color: #ccc; }
+    table { width: 100%; border-collapse: collapse; margin: 8px 0; font-variant-numeric: tabular-nums; }
+    th, td { padding: 6px 8px; border-bottom: 1px solid rgba(255,255,255,0.12); text-align: right; }
+    th:first-child, td:first-child { text-align: left; }
+    .pass { color: #4caf50; font-weight: 600; }
+    .fail { color: #ff6b6b; font-weight: 600; }
+    .muted { color: #999; font-size: 13px; }
+    code { background: rgba(255,255,255,0.08); padding: 1px 4px; border-radius: 4px; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>시청 세션 에이전트 시뮬레이션</h1>
+  <p class="muted">수락 기준 1~3 확인 (ROADMAP #19). 앱과 같은 <code>js/agent.js</code> 를 그대로 쓴다. 가짜 데이터만 쓰고 유튜브 데이터는 쓰지 않는다.
+    같은 씨앗(seed)으로 돌리므로 다시 열어도 같은 결과가 나온다.</p>
+  <div id="out">계산 중...</div>
+</main>
+
+<script src="../js/agent.js"></script>
+<script>
+'use strict';
+
+// ===== 고정 설정 (결과를 보기 전에 정한 규칙, 결과에 맞춰 바꾸지 않는다) =====
+const RUNS = 100;           // 사용자마다 반복 횟수
+const VIDEOS_PER_RUN = 50;  // 한 번에 보는 영상 수 (수락 기준 1)
+const CATALOG_SIZE = 300;   // 가짜 영상 수 (채널 5개 × 60개)
+const NOW = Date.UTC(2026, 11, 13);
+const DAY = 86400000;
+
+// 다시 돌려도 같은 결과가 나오는 난수 (mulberry32)
+function makeRng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// ===== 가짜 영상 목록 =====
+// 채널 5개, 길이·올린 시기를 각각 셋으로 고르게 나눈다
+function makeCatalog(seed) {
+  const rng = makeRng(seed);
+  const pickRange = (lo, hi) => lo + rng() * (hi - lo);
+  const videos = [];
+  for (let i = 0; i < CATALOG_SIZE; i++) {
+    const ch = 'ABCDE'[i % 5];
+    const lenType = Math.floor(rng() * 3);
+    const ageType = Math.floor(rng() * 3);
+    const duration = Math.round([pickRange(8, 19), pickRange(20, 40), pickRange(41, 90)][lenType]);
+    const days = Math.round([pickRange(1, 30), pickRange(31, 365), pickRange(366, 1000)][ageType]);
+    videos.push({
+      id: `v${i}`,
+      channelId: `ch${ch}`,
+      channelTitle: `채널 ${ch}`,
+      duration,
+      publishedAt: new Date(NOW - days * DAY).toISOString(),
+      viewCount: Math.round(10 ** pickRange(3, 6.5)),
+      _days: days,
+    });
+  }
+  return videos;
+}
+
+// ===== 가짜 사용자 =====
+// like(video): 이 사용자가 끝까지 볼 확률.
+// 마음에 들면 70~100% 보고, 아니면 70% 는 3초 안에 넘기고 30% 는 10~20% 보고 넘긴다.
+const USERS = [
+  { name: '짧은 영상 선호', like: (v) => (v.duration < 20 ? 0.8 : 0.15) },
+  { name: '특정 채널 선호', like: (v) => (v.channelId === 'chA' ? 0.8 : 0.15) },
+  { name: '최신 영상 선호', like: (v) => (v._days <= 30 ? 0.8 : 0.15) },
+  { name: '취향 없음 (비교용)', like: () => 0.45, control: true },
+];
+
+function react(user, video, rng) {
+  if (rng() < user.like(video)) {
+    return { watched: video.duration * (0.7 + rng() * 0.3), duration: video.duration };
+  }
+  const watched = rng() < 0.7 ? rng() * 2.9 : video.duration * (0.1 + rng() * 0.1);
+  return { watched, duration: video.duration };
+}
+
+// ===== 한 번 돌리기 =====
+function runAgent(user, catalog, seed, goal = 'taste') {
+  const rng = makeRng(seed);
+  const agent = createAgent({ videos: catalog, memory: { stats: {}, seen: [] }, goal, rng: makeRng(seed + 7), now: NOW });
+  const byId = new Map(catalog.map((v) => [v.id, v]));
+  const skips = [];
+  const picks = [];
+  let explained = 0;
+  for (let i = 0; i < VIDEOS_PER_RUN; i++) {
+    const id = agent.pick();
+    picks.push(id);
+    if (agent.decisionFor(id)?.reason?.length) explained += 1;
+    const r = react(user, byId.get(id), rng);
+    skips.push(isSkip(r));
+    agent.observe(id, r);
+  }
+  return { skips, picks, explained, modes: agent.log.filter((l) => l.type === 'mode').length };
+}
+
+function runRandom(user, catalog, seed) {
+  const rng = makeRng(seed);
+  const order = catalog.slice();
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  return { skips: order.slice(0, VIDEOS_PER_RUN).map((v) => isSkip(react(user, v, rng))) };
+}
+
+const rate = (arr) => arr.filter(Boolean).length / arr.length;
+const pct = (x) => `${(x * 100).toFixed(1)}%`;
+
+// ===== 수락 기준 1: 건너뛰기 비율 =====
+const catalog = makeCatalog(1);
+const results = USERS.map((user, u) => {
+  let agentSkips = [];
+  let randomSkips = [];
+  const blocks = Array.from({ length: 5 }, () => ({ a: [], r: [] }));
+  let explained = 0;
+  let picks = 0;
+  let modeChanges = 0;
+  for (let run = 0; run < RUNS; run++) {
+    const seed = 1000 * (u + 1) + run;
+    const a = runAgent(user, catalog, seed);
+    const r = runRandom(user, catalog, seed);
+    agentSkips = agentSkips.concat(a.skips);
+    randomSkips = randomSkips.concat(r.skips);
+    a.skips.forEach((s, i) => blocks[Math.floor(i / 10)].a.push(s));
+    r.skips.forEach((s, i) => blocks[Math.floor(i / 10)].r.push(s));
+    explained += a.explained;
+    picks += a.picks.length;
+    modeChanges += a.modes;
+  }
+  const agentRate = rate(agentSkips);
+  const randomRate = rate(randomSkips);
+  const reduction = (randomRate - agentRate) / randomRate;
+  return {
+    user: user.name, control: Boolean(user.control), agentRate, randomRate, reduction,
+    blocks: blocks.map((b) => ({ agent: rate(b.a), random: rate(b.r) })),
+    explained, picks, modeChanges: modeChanges / RUNS,
+  };
+});
+
+// ===== 수락 기준 2: 고른 채널 밖 영상 0개 (1,000번) =====
+// 사용자가 채널 A, B, C 만 골랐다고 보고, 에이전트에게는 그 세 채널의 영상만 준다 (앱과 같은 방식)
+function checkScope() {
+  const chosen = new Set(['chA', 'chB', 'chC']);
+  const pool = catalog.filter((v) => chosen.has(v.channelId));
+  const ids = new Set(pool.map((v) => v.id));
+  const rng = makeRng(42);
+  const agent = createAgent({ videos: pool, memory: { stats: {}, seen: [] }, goal: 'taste', rng: makeRng(43), now: NOW });
+  let outside = 0;
+  let repeatsInRound = 0;
+  let explained = 0;
+  let round = new Set();
+  for (let i = 0; i < 1000; i++) {
+    const id = agent.pick();
+    if (!ids.has(id)) outside += 1;
+    if (round.has(id)) repeatsInRound += 1;
+    round.add(id);
+    if (round.size === pool.length) round = new Set();
+    if (agent.decisionFor(id)?.reason?.length) explained += 1;
+    agent.observe(id, react(USERS[0], pool.find((v) => v.id === id), rng));
+  }
+  return { picks: 1000, outside, repeatsInRound, explained, poolSize: pool.length };
+}
+const scope = checkScope();
+
+// ===== 참고: 목표별 동작 =====
+function goalCheck() {
+  const shortShare = (goal) => {
+    let short = 0;
+    let total = 0;
+    for (let run = 0; run < 20; run++) {
+      const a = runAgent(USERS[3], catalog, 9000 + run, goal);
+      a.picks.forEach((id) => { total += 1; if (catalog.find((v) => v.id === id).duration < 20) short += 1; });
+    }
+    return short / total;
+  };
+  // 안 본 영상 먼저: 같은 기억으로 두 번 이어서 보면, 두 번째에는 첫 번째에 본 영상이 나오지 않아야 한다
+  const memory = { stats: {}, seen: [] };
+  const rng = makeRng(77);
+  const first = createAgent({ videos: catalog, memory, goal: 'unseen', rng: makeRng(78), now: NOW });
+  const seenFirst = new Set();
+  for (let i = 0; i < 100; i++) { const id = first.pick(); seenFirst.add(id); first.observe(id, react(USERS[3], catalog.find((v) => v.id === id), rng)); }
+  const second = createAgent({ videos: catalog, memory, goal: 'unseen', rng: makeRng(79), now: NOW });
+  let repeated = 0;
+  for (let i = 0; i < 100; i++) { if (seenFirst.has(second.pick())) repeated += 1; }
+  return { shortTaste: shortShare('taste'), shortGoal: shortShare('short'), unseenRepeated: repeated };
+}
+const goals = goalCheck();
+
+// ===== 결과 =====
+const main = results.filter((r) => !r.control);
+const control = results.find((r) => r.control);
+const c1 = main.every((r) => r.reduction >= 0.3);
+const c2 = scope.outside === 0;
+const allExplained = results.reduce((s, r) => s + r.explained, 0) + scope.explained;
+const allPicks = results.reduce((s, r) => s + r.picks, 0) + scope.picks;
+const c3 = allExplained === allPicks;
+
+window.simResults = { results, scope, goals, criteria: { c1, c2, c3 }, allExplained, allPicks };
+
+const mark = (ok) => `<span class="${ok ? 'pass' : 'fail'}">${ok ? '통과' : '미달'}</span>`;
+document.getElementById('out').innerHTML = `
+  <h2>수락 기준 1. 건너뛰기 비율: 랜덤보다 30% 이상 낮은가 ${mark(c1)}</h2>
+  <p>사용자마다 ${RUNS}번 × ${VIDEOS_PER_RUN}개. 건너뛰기 = 3초 안에 넘겼거나 25% 미만 보고 넘김 (<code>isSkip</code>, 앱과 같다).</p>
+  <table>
+    <tr><th>가짜 사용자</th><th>랜덤</th><th>에이전트</th><th>줄어든 비율</th><th>전략 변경(1회당)</th></tr>
+    ${results.map((r) => `<tr><td>${r.user}</td><td>${pct(r.randomRate)}</td><td>${pct(r.agentRate)}</td>
+      <td>${r.control ? pct(r.reduction) : `${pct(r.reduction)} ${mark(r.reduction >= 0.3)}`}</td><td>${r.modeChanges.toFixed(1)}</td></tr>`).join('')}
+  </table>
+  <p class="muted">취향 없음 사용자는 기준에 넣지 않는 비교용이다. 에이전트가 랜덤보다 크게 나빠지지 않는지만 본다 (${control.agentRate <= control.randomRate * 1.1 ? '나빠지지 않음' : '나빠짐'}).</p>
+
+  <h3>배우는 모습: 10개씩 끊어 본 건너뛰기 비율 (에이전트 / 랜덤)</h3>
+  <table>
+    <tr><th>가짜 사용자</th>${[1, 2, 3, 4, 5].map((b) => `<th>${b * 10 - 9}~${b * 10}번째</th>`).join('')}</tr>
+    ${results.map((r) => `<tr><td>${r.user}</td>${r.blocks.map((b) => `<td>${pct(b.agent)} / ${pct(b.random)}</td>`).join('')}</tr>`).join('')}
+  </table>
+
+  <h2>수락 기준 2. 고른 채널 밖 영상 0개 ${mark(c2)}</h2>
+  <p>채널 A, B, C 만 고른 상황 (${scope.poolSize}개)에서 ${scope.picks}번 골랐을 때 채널 밖 영상 <b>${scope.outside}개</b>,
+    한 바퀴 안에서 다시 고른 영상 <b>${scope.repeatsInRound}개</b>.</p>
+
+  <h2>수락 기준 3. 고른 영상의 100% 에 이유 ${mark(c3)}</h2>
+  <p>위의 모든 선택 ${allPicks.toLocaleString()}번 중 이유가 있는 선택 <b>${allExplained.toLocaleString()}번</b>.</p>
+
+  <h2>참고: 목표별 동작</h2>
+  <ul>
+    <li>짧은 영상 비율 (취향 없음 사용자): 취향 맞추기 ${pct(goals.shortTaste)} → 짧은 영상 위주 ${pct(goals.shortGoal)}</li>
+    <li>안 본 영상 먼저: 100개를 본 뒤 이어서 100개를 고를 때, 이미 본 영상이 다시 나온 수 ${goals.unseenRepeated}개</li>
+  </ul>`;
+window.simDone = true;
+</script>
+</body>
+</html>
