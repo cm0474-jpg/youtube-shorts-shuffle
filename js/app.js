@@ -32,8 +32,6 @@ const progressThumb = document.getElementById('progressThumb');
 const progressTime = document.getElementById('progressTime');
 const shuffleBtn = document.getElementById('shuffleBtn');
 const centerIcon = document.getElementById('centerIcon');
-const ytShareHit = document.getElementById('ytShareHit');
-const ytLogoHit = document.getElementById('ytLogoHit');
 
 // ===== 재생 순서 =====
 function shuffle(arr) {
@@ -181,7 +179,6 @@ function onPlayerReady() {
 }
 
 function onPlayerStateChange(e) {
-  updateTouchLayer(e.data);
   if (e.data === YT.PlayerState.PLAYING) {
     errorStreak = 0;
     applyCaptionPreference(queue[pos]);
@@ -351,16 +348,6 @@ function endScrub(e) {
 
 progress.addEventListener('pointerup', endScrub);
 progress.addEventListener('pointercancel', endScrub);
-
-// ===== 멈춘 화면의 유튜브 버튼 자리 =====
-// 영상이 멈추면 유튜브가 영상 위에 자체 버튼(왼쪽 아래 공유, 오른쪽 아래 Shorts 로고)을 띄운다.
-// 그 버튼들은 플레이어(iframe) 안에 있어서 동작을 바꿀 수 없으므로, 멈춰 있는 동안에는
-// 같은 자리에 투명한 버튼을 올려서 우리 기능(링크 복사, 유튜브 앱으로 열기)을 연결한다 (menu.js).
-function updateTouchLayer(state) {
-  const paused = state === YT.PlayerState.PAUSED || state === YT.PlayerState.CUED;
-  ytShareHit.hidden = !paused;
-  ytLogoHit.hidden = !paused;
-}
 
 // ===== 길게 눌러 2배속 =====
 // 유튜브 숏츠처럼 화면을 길게 누르는 동안만 2배속으로 재생하고, 떼면 원래 속도로 돌아온다.

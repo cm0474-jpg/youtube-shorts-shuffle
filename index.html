@@ -42,6 +42,10 @@
         <span class="action-icon" data-icon="comment"></span>
         <span class="action-label" id="commentCount">댓글</span>
       </button>
+      <button class="action" id="shareBtn" type="button" aria-label="공유">
+        <span class="action-icon" data-icon="share"></span>
+        <span class="action-label">공유</span>
+      </button>
       <button class="action" id="soundBtn" type="button" aria-label="소리 켜기">
         <span class="action-icon" id="soundIcon" data-icon="volumeOff"></span>
         <span class="action-label" id="soundLabel">음소거</span>
@@ -56,9 +60,6 @@
       </button>
     </nav>
 
-    <!-- 영상이 멈췄을 때 유튜브가 띄우는 공유 버튼 / Shorts 로고 자리에 겹치는 투명 버튼 -->
-    <button class="yt-hit yt-share-hit" id="ytShareHit" type="button" aria-label="공유" hidden></button>
-    <button class="yt-hit yt-logo-hit" id="ytLogoHit" type="button" aria-label="유튜브 앱에서 보기" hidden></button>
 
     <!-- 오른쪽 위 ⋮ 메뉴 (설명, 자막, 화질) -->
     <button class="more-btn" id="moreBtn" type="button" aria-label="더보기" data-icon="more"></button>
@@ -125,6 +126,12 @@
           <button class="menu-item" id="menuWhy" type="button">
             <span class="menu-icon" data-icon="info"></span>
             <span>왜 이 영상?</span>
+          </button>
+        </li>
+        <li>
+          <button class="menu-item" id="menuOpenYt" type="button">
+            <span class="menu-icon" data-icon="openExternal"></span>
+            <span>유튜브에서 보기</span>
           </button>
         </li>
         <li>

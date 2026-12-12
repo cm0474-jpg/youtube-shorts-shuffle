@@ -190,7 +190,8 @@ function shortsUrl(videoId) {
   return `https://youtube.com/shorts/${videoId}`;
 }
 
-ytShareHit.addEventListener('click', () => {
+// 오른쪽 버튼 줄의 공유 버튼 (예전에는 멈춘 화면의 유튜브 공유 버튼 자리에 투명 버튼을 겹쳐 두었다 → #23)
+document.getElementById('shareBtn').addEventListener('click', () => {
   shareLink.textContent = shortsUrl(currentVideoId);
   shareCopy.textContent = '링크 복사';
   openSheet(shareSheet);
@@ -213,11 +214,13 @@ shareCopy.addEventListener('click', async () => {
   setTimeout(closeSheet, 700);
 });
 
-// ===== Shorts 로고 → 유튜브 앱으로 열기 =====
+// ===== ⋮ → 유튜브에서 보기 =====
+// (예전에는 멈춘 화면의 Shorts 로고 자리에 투명 버튼을 겹쳐 두었다. 유튜브 플레이어 화면이 바뀌어도 동작하도록 메뉴로 옮김 → #23)
 // 안드로이드: intent 주소로 유튜브 앱을 직접 연다 (앱이 없으면 웹으로)
 // 아이폰: youtube:// 주소로 앱을 연다
 // PC: 새 탭에서 유튜브 웹으로 연다
-ytLogoHit.addEventListener('click', () => {
+document.getElementById('menuOpenYt').addEventListener('click', () => {
+  closeSheet();
   const url = shortsUrl(currentVideoId);
   const path = url.replace('https://', '');
   player.pauseVideo();

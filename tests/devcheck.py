@@ -38,7 +38,7 @@ def route_api(route):
 CHECK_JS = """() => {
   const vw = innerWidth, vh = innerHeight, issues = [];
   if (document.documentElement.scrollWidth > vw + 1) issues.push('가로 스크롤 ' + document.documentElement.scrollWidth + '>' + vw);
-  const ids = ['likeBtn','commentBtn','soundBtn','shuffleBtn','sourceBtn','moreBtn','progress'];
+  const ids = ['likeBtn','commentBtn','shareBtn','soundBtn','shuffleBtn','sourceBtn','moreBtn','progress'];
   const boxes = {};
   for (const id of ids) {
     const el = document.getElementById(id);
@@ -47,7 +47,7 @@ CHECK_JS = """() => {
     boxes[id] = r;
     if (r.left < 0 || r.top < 0 || r.right > vw + 1 || r.bottom > vh + 1) issues.push(id + ' 화면 밖');
   }
-  const btns = ['likeBtn','commentBtn','soundBtn','shuffleBtn','sourceBtn'].filter(i => boxes[i]);
+  const btns = ['likeBtn','commentBtn','shareBtn','soundBtn','shuffleBtn','sourceBtn'].filter(i => boxes[i]);
   for (let i = 1; i < btns.length; i++) if (boxes[btns[i]].top < boxes[btns[i-1]].bottom - 1) issues.push(btns[i-1] + '/' + btns[i] + ' 겹침');
   if (boxes.moreBtn && boxes.likeBtn && boxes.likeBtn.top < boxes.moreBtn.bottom) issues.push('⋮ 와 버튼 겹침');
   const frame = document.getElementById('frame').getBoundingClientRect();

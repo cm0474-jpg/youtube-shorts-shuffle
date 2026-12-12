@@ -84,34 +84,6 @@ body {
   cursor: grabbing;
 }
 
-/* 멈춘 화면에서 유튜브의 공유 버튼 / Shorts 로고 위에 겹치는 투명 버튼 */
-.yt-hit {
-  position: absolute;
-  bottom: 20px;
-  z-index: 3;
-  height: 56px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-}
-
-.yt-hit:active {
-  background: rgba(255, 255, 255, 0.08);
-}
-
-.yt-share-hit {
-  left: 16px;
-  width: 84px;
-  border-radius: 28px;
-}
-
-.yt-logo-hit {
-  right: 16px;
-  width: 150px;
-  border-radius: 28px;
-}
-
 /* 오른쪽 버튼 줄: 숏츠 앱처럼 배경 없는 흰 아이콘 + 아래 글자 */
 .side-actions {
   position: absolute;
@@ -122,6 +94,14 @@ body {
   flex-direction: column;
   align-items: center;
   gap: 14px;
+}
+
+/* 세로가 짧은 휴대폰: 공유 버튼이 더해져 7개가 되면서 맨 아래(검색)가 화면 밖으로 나가지 않게 위로 올리고 간격을 줄인다 */
+@media (max-height: 720px) and (orientation: portrait) {
+  .side-actions {
+    top: 11%;
+    gap: 6px;
+  }
 }
 
 .action {
