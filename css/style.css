@@ -85,22 +85,50 @@ body {
 }
 
 /* 오른쪽 버튼 줄: 숏츠 앱처럼 배경 없는 흰 아이콘 + 아래 글자 */
+/* 아래를 기준으로 놓는다: 유튜브 플레이어가 오른쪽 아래에 자기 좋아요·공유를 그리므로 그 위에서 끝나게 (12/21) */
 .side-actions {
   position: absolute;
-  top: 20%;
+  bottom: calc(env(safe-area-inset-bottom) + max(172px, 21%));
   right: 6px;
   z-index: 3;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
+  gap: clamp(2px, 1.4vh, 14px);
 }
 
-/* 세로가 짧은 휴대폰: 공유 버튼이 더해져 7개가 되면서 맨 아래(검색)가 화면 밖으로 나가지 않게 위로 올리고 간격을 줄인다 */
-@media (max-height: 720px) and (orientation: portrait) {
+/* 세로가 짧은 화면(폰, 노트북): 버튼 7개가 ⋮ 와 유튜브 버튼 사이에 들어가도록 아이콘과 간격을 줄인다 */
+@media (max-height: 800px) {
+  .side-actions .action-icon {
+    width: 40px;
+    height: 40px;
+  }
+  .side-actions .action-icon svg {
+    width: 26px;
+    height: 26px;
+  }
+}
+
+@media (max-height: 740px) {
   .side-actions {
-    top: calc(11% + 40px); /* ⋮ 를 유튜브 ⋮ 아래로 내린 만큼 (12/21) */
-    gap: 6px;
+    gap: 2px;
+  }
+}
+
+/* 아주 짧은 화면은 다 들어가지 않으므로 ⋮ 아래부터 놓는다 (유튜브 버튼과 겹치는 것은 알려진 한계) */
+@media (max-height: 680px) {
+  .side-actions {
+    top: calc(env(safe-area-inset-top) + 108px);
+    bottom: auto;
+  }
+}
+
+/* 폰 가로 화면은 예전 배치 그대로 (버튼 3개가 잘리는 것은 알려진 한계) */
+@media (max-height: 500px) and (orientation: landscape) {
+  .side-actions {
+    top: 20%;
+    bottom: auto;
+    gap: 14px;
   }
 }
 
